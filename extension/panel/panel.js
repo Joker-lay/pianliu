@@ -468,10 +468,9 @@ function historyRow(item) {
   row.append(title, meta);
   if (item.state !== "complete") return row;
   const actions = element("div", "history-actions");
-  if (!missing || (item.folder && historyData.fileAccess)) {
-    const reveal = button("text-action", missing ? "打开原文件夹" : "在文件夹中显示", () =>
+  if (!missing) {
+    const reveal = button("text-action", "打开所在文件夹", () =>
       historyAction(() => callBackground("SHOW_HISTORY_DOWNLOAD", undefined, { id: item.id })));
-    if (missing) reveal.title = "在浏览器中打开原文件夹";
     reveal.dataset.control = "show";
     reveal.dataset.testid = "show-history-download";
     actions.append(reveal);

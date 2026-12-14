@@ -248,33 +248,11 @@ function downloadPath(item) {
   };
 }
 
-function folderUrl(folder) {
-  const encode = parts => parts.map(encodeURIComponent).join("/");
-  if (folder.startsWith("/")) return `file://${encode(folder.split("/"))}`;
-
-  const [drive, ...segments] = folder.split(/[/\\]/);
-  if (/^[a-z]:$/i.test(drive)) return `file:///${drive}/${encode(segments)}`;
-  if (folder.startsWith("\\\\")) {
-    const [, host, ...path] = segments;
-    const url = new URL("file:///");
-    url.hostname = host;
-    if (url.hostname) {
-      url.pathname = `/${encode(path)}`;
-      return url.href;
-    }
-  }
-}
-
 export async function listDownloadHistory(limit) {
   const count = Number.isSafeInteger(limit) && limit > 0 ? limit : 30;
   // The browser persists these records, including downloads made before this feature was added.
-  const [downloads, fileAccess] = await Promise.all([
-    chrome.downloads.search({ limit: 0, orderBy: ["-startTime"] }),
-    chrome.extension.isAllowedFileSchemeAccess(),
-  ]);
-  const history = downloads.filter(isPianliuDownload);
+  const history = (await chrome.downloads.search({ limit: 0, orderBy: ["-startTime"] })).filter(isPianliuDownload);
   return {
-    fileAccess,
     total: history.length,
     items: history.slice(0, count).map(item => ({
       id: item.id,
@@ -291,15 +269,8 @@ export async function showHistoryDownload(id) {
   if (!Number.isInteger(id) || id < 0) throw new Error("找不到这条下载记录。");
   const [item] = await chrome.downloads.search({ id });
   if (!isPianliuDownload(item) || item.state !== "complete") throw new Error("找不到已完成的下载文件。");
-  if (item.exists) {
-    await chrome.downloads.show(item.id);
-    return;
+  if (!item.exists) {
+    throw new Error("原位置找不到视频。请复制文件夹路径，或打开默认下载文件夹。");
   }
-  // The native reveal cannot locate an item whose original file is gone.
-  const { folder } = downloadPath(item);
-  const url = folder && folderUrl(folder);
-  if (!url || !await chrome.extension.isAllowedFileSchemeAccess()) {
-    throw new Error("请复制文件夹路径，在文件管理器中打开。");
-  }
-  await chrome.tabs.create({ url });
+  await chrome.downloads.show(item.id);
 }

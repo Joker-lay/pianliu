@@ -302,28 +302,45 @@ def verify_history_after_restart(playwright, profile, extension, downloads, brow
         missing = records.filter(has_text="direct.mp4")
         expect(missing).to_have_attribute("data-state", "missing", timeout=15000)
         expect(missing).to_contain_text("文件已移动、改名或删除")
-        original_folder = missing.get_by_test_id("show-history-download")
-        expect(original_folder).to_have_text("打开原文件夹")
-        with context.expect_page() as opening:
-            original_folder.click()
-        folder_tab = opening.value
-        expect(folder_tab).to_have_url(downloads.as_uri() + "/")
-        expect(folder_tab.get_by_text("renamed-direct.mp4", exact=True)).to_be_visible()
-        folder_tab.close()
+        expect(missing.get_by_test_id("show-history-download")).to_have_count(0)
 
-        panel.bring_to_front()
         panel.evaluate("""() => {
             const write = navigator.clipboard.writeText.bind(navigator.clipboard);
             navigator.clipboard.writeText = async path => {
                 await write(path);
                 window.copiedFolder = path;
             };
+            const showDefaultFolder = chrome.downloads.showDefaultFolder.bind(chrome.downloads);
+            chrome.downloads.showDefaultFolder = async () => {
+                await showDefaultFolder();
+                window.openedDefaultFolder = true;
+            };
         }""")
         missing.get_by_test_id("copy-history-folder").click()
         expect(panel.get_by_role("status").filter(has_text="文件夹路径已复制")).to_be_visible()
         assert panel.evaluate("window.copiedFolder") == str(downloads) + os.sep
-        expect(panel.get_by_test_id("history-folder")).to_be_visible()
-        expect(records.filter(has_text="second.webm").get_by_test_id("show-history-download")).to_have_text("在文件夹中显示")
+
+        worker = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker")
+        worker.evaluate("""() => {
+            const show = chrome.downloads.show.bind(chrome.downloads);
+            chrome.downloads.show = async id => {
+                await show(id);
+                await chrome.storage.session.set({ revealedHistoryDownload: id });
+            };
+        }""")
+        available = records.filter(has_text="second.webm")
+        reveal = available.get_by_test_id("show-history-download")
+        expect(reveal).to_have_text("打开所在文件夹")
+        tabs_before = len(context.pages)
+        reveal.click()
+        panel.wait_for_function("""async id => {
+            const { revealedHistoryDownload } = await chrome.storage.session.get('revealedHistoryDownload');
+            return revealedHistoryDownload === id;
+        }""", arg=int(available.get_attribute("data-key")))
+        panel.get_by_test_id("history-folder").click()
+        panel.wait_for_function("window.openedDefaultFolder === true")
+        assert len(context.pages) == tabs_before
+
         assert panel.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
         reply = panel.evaluate("""async () => {
             const ordinary = (await chrome.downloads.search({})).find(item => item.filename.endsWith('ordinary-browser-download.mp4'));
@@ -334,7 +351,7 @@ def verify_history_after_restart(playwright, profile, extension, downloads, brow
         expect(panel.get_by_test_id("history-view")).not_to_be_visible()
     finally:
         context.close()
-    print("PASS history survives browser restart and opens and copies the original folder of a renamed file", flush=True)
+    print("PASS history survives restart, invokes native folder actions and copies the original directory of a renamed file", flush=True)
 
 
 def network_suite(context, panel, page, downloads, page_origin, media_origin, artifacts, requests, ffmpeg,
