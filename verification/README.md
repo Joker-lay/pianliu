@@ -1,4 +1,14 @@
-# 浏览器端到端验证
+# 开发与验证
+
+## 制作发布包
+
+开发者在仓库根目录运行以下命令，即可在 `dist/` 生成侧载安装包和 Chrome Web Store 上传包。商店上传包的 `manifest.json` 位于 ZIP 根目录。
+
+```sh
+python3 scripts/package.py
+```
+
+## 浏览器端到端验证
 
 需要 Python 3、Playwright 的 Chromium，以及具备 `libx264`、`libvpx-vp9`、`libopus` 的 FFmpeg。FFmpeg 仅用于生成和校验测试素材。
 

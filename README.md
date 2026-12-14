@@ -4,10 +4,14 @@
 
 ## 安装
 
-1. 在 Chrome 打开 `chrome://extensions`，或在 Edge 打开 `edge://extensions`。
-2. 打开「开发者模式」，选择「加载已解压的扩展程序」。
-3. 选择仓库里的 `extension` 目录。如果拿到的是 ZIP，先解压，再选择包含 `manifest.json` 的 `extension` 目录。
-4. 在浏览器的「扩展程序」菜单里固定「片流」。打开有视频的普通网页，点击工具栏里的「片流」图标。
+**[下载片流安装包](https://github.com/Joker-lay/pianliu/releases/latest)**
+
+1. 在发布页的「Assets（附件）」里下载 `pianliu-版本号.zip`，然后解压。
+2. 在 Chrome 打开 `chrome://extensions`，或在 Edge 打开 `edge://extensions`。
+3. 开启「开发者模式」，点击「加载已解压的扩展程序」，选择刚解压出的 `extension` 文件夹。这个文件夹里有 `manifest.json`。
+4. 打开有视频的网页，在浏览器的「扩展程序」菜单里点击「片流」。
+
+安装包已包含全部运行文件。通过 GitHub「Code → Download ZIP」下载源码时，也可以直接加载解压后的 `extension` 文件夹。
 
 Chrome 需要 116 或更新版本。Edge 需要支持扩展侧栏 API 的桌面版本。下载文件进入浏览器设置中的下载位置。
 
@@ -33,11 +37,10 @@ Chrome 需要 116 或更新版本。Edge 需要支持扩展侧栏 API 的桌面�
 
 媒体候选保留在当前浏览器会话里。增强检测开启时，片流可提前记录活动标签页的播放清单。关闭增强检测会清除额外授权产生的候选。HLS 和 DASH 先写入扩展本地临时文件，浏览器完成保存后清理。扩展本身没有遥测或媒体上传。
 
-## 开发和发布
+## 更多信息
 
-- 运行 `python3 scripts/package.py`，在 `dist/` 生成侧载和 Chrome Web Store 上传包。上传包的 `manifest.json` 位于 ZIP 根目录。
-- 浏览器测试、依赖和实测结果见 [验证说明](verification/README.md)。FFmpeg 只用于生成和检查测试样本。安装后的扩展不需要 FFmpeg。
 - [隐私政策](PRIVACY.md)说明了扩展处理的数据、处理方式及如何控制站点权限。
+- 修改源码、复现测试或制作发布包时，参阅 [开发与验证说明](verification/README.md)。
 
 ## 许可证
 
