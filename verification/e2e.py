@@ -302,8 +302,28 @@ def verify_history_after_restart(playwright, profile, extension, downloads, brow
         missing = records.filter(has_text="direct.mp4")
         expect(missing).to_have_attribute("data-state", "missing", timeout=15000)
         expect(missing).to_contain_text("文件已移动、改名或删除")
-        expect(missing.get_by_test_id("show-history-download")).to_have_count(0)
-        expect(records.filter(has_text="second.webm").get_by_test_id("show-history-download")).to_be_visible()
+        original_folder = missing.get_by_test_id("show-history-download")
+        expect(original_folder).to_have_text("打开原文件夹")
+        with context.expect_page() as opening:
+            original_folder.click()
+        folder_tab = opening.value
+        expect(folder_tab).to_have_url(downloads.as_uri() + "/")
+        expect(folder_tab.get_by_text("renamed-direct.mp4", exact=True)).to_be_visible()
+        folder_tab.close()
+
+        panel.bring_to_front()
+        panel.evaluate("""() => {
+            const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+            navigator.clipboard.writeText = async path => {
+                await write(path);
+                window.copiedFolder = path;
+            };
+        }""")
+        missing.get_by_test_id("copy-history-folder").click()
+        expect(panel.get_by_role("status").filter(has_text="文件夹路径已复制")).to_be_visible()
+        assert panel.evaluate("window.copiedFolder") == str(downloads) + os.sep
+        expect(panel.get_by_test_id("history-folder")).to_be_visible()
+        expect(records.filter(has_text="second.webm").get_by_test_id("show-history-download")).to_have_text("在文件夹中显示")
         assert panel.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
         reply = panel.evaluate("""async () => {
             const ordinary = (await chrome.downloads.search({})).find(item => item.filename.endsWith('ordinary-browser-download.mp4'));
@@ -314,7 +334,7 @@ def verify_history_after_restart(playwright, profile, extension, downloads, brow
         expect(panel.get_by_test_id("history-view")).not_to_be_visible()
     finally:
         context.close()
-    print("PASS history survives browser restart and identifies a renamed file", flush=True)
+    print("PASS history survives browser restart and opens and copies the original folder of a renamed file", flush=True)
 
 
 def network_suite(context, panel, page, downloads, page_origin, media_origin, artifacts, requests, ffmpeg,
@@ -495,19 +515,20 @@ def main():
     release_segment = threading.Event()
     with tempfile.TemporaryDirectory(prefix="pianliu-e2e-") as scratch:
         workdir = Path(scratch)
+        direct_downloads = workdir / "downloads 片流 #%"
         fixtures = workdir / "fixtures"
         fixtures.mkdir()
         generate(fixtures, args.ffmpeg)
         with serve(fixtures, artifacts, release_segment) as (page_origin, media_origin, requests), sync_playwright() as p:
             run_context(
-                p, workdir / "profile-direct", extension, workdir / "downloads-direct", args.headed,
+                p, workdir / "profile-direct", extension, direct_downloads, args.headed,
                 lambda context, cdp, panel, page, downloads:
                     direct_suite(context, cdp, panel, page, downloads, fixtures, media_origin, artifacts,
                                  args.ffmpeg, args.screenshot),
                 initial_url=media_origin + "/direct",
                 browser_executable=args.browser_executable,
             )
-            verify_history_after_restart(p, workdir / "profile-direct", extension, workdir / "downloads-direct", args.browser_executable)
+            verify_history_after_restart(p, workdir / "profile-direct", extension, direct_downloads, args.browser_executable)
             x_discovery_suite(p, workdir / "profile-x", extension, args.browser_executable)
             fixture_ext = workdir / "extension-network"
             install_network_for_headless(extension, fixture_ext)

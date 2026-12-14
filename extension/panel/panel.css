@@ -512,16 +512,31 @@ h1, h2, h3, p { margin: 0; }
   font-size: 11px;
 }
 
-.history-count {
+.history-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-bottom: 8px;
+}
+
+.history-count {
   color: var(--muted);
   font-size: 12px;
+}
+
+.history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .history-message {
   margin-bottom: 8px;
   color: var(--muted);
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .history-message[data-tone="error"] { color: var(--danger); }

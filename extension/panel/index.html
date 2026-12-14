@@ -60,7 +60,10 @@
     </main>
 
     <main class="main" id="history-view" data-testid="history-view" aria-label="下载历史" hidden>
-      <p class="history-count" id="history-count" hidden></p>
+      <div class="history-toolbar">
+        <p class="history-count" id="history-count" hidden></p>
+        <button class="text-action" type="button" id="history-folder" data-testid="history-folder">打开默认下载文件夹</button>
+      </div>
       <p class="history-message" id="history-message" role="status" hidden></p>
       <ul class="job-list" id="history-list" aria-label="片流下载记录"></ul>
       <button class="text-action history-more" type="button" id="history-more" hidden>显示更多</button>

@@ -22,6 +22,7 @@ const elements = {
   historyTab: document.querySelector("#history-tab"),
   historyView: document.querySelector("#history-view"),
   historyRefresh: document.querySelector("#history-refresh"),
+  historyFolder: document.querySelector("#history-folder"),
   historyCount: document.querySelector("#history-count"),
   historyMessage: document.querySelector("#history-message"),
   historyList: document.querySelector("#history-list"),
@@ -69,6 +70,7 @@ let historyFollowup;
 let historyData;
 let renderedHistory;
 let historyError;
+let historyNotice;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -435,6 +437,17 @@ function renderJobs(jobs) {
   }
 }
 
+async function historyAction(action, successText, failureText) {
+  historyNotice = undefined;
+  try {
+    await action();
+    if (successText) historyNotice = { text: successText, tone: "info" };
+  } catch (error) {
+    historyNotice = { text: failureText || error.message, tone: "error" };
+  }
+  renderHistory();
+}
+
 function historyRow(item) {
   const row = element("li", "job");
   const missing = item.state === "complete" && !item.exists;
@@ -452,20 +465,26 @@ function historyRow(item) {
   ].filter(Boolean);
   const meta = element("div", "job-meta");
   meta.append(element("span", "job-status", status.join(" · ")));
-  if (item.state === "complete" && !missing) {
-    const reveal = button("text-action", "在文件夹中显示", async () => {
-      try {
-        await callBackground("SHOW_HISTORY_DOWNLOAD", undefined, { id: item.id });
-      } catch (error) {
-        historyError = error.message;
-        renderHistory();
-      }
-    });
+  row.append(title, meta);
+  if (item.state !== "complete") return row;
+  const actions = element("div", "history-actions");
+  if (!missing || (item.folder && historyData.fileAccess)) {
+    const reveal = button("text-action", missing ? "打开原文件夹" : "在文件夹中显示", () =>
+      historyAction(() => callBackground("SHOW_HISTORY_DOWNLOAD", undefined, { id: item.id })));
+    if (missing) reveal.title = "在浏览器中打开原文件夹";
     reveal.dataset.control = "show";
     reveal.dataset.testid = "show-history-download";
-    meta.append(reveal);
+    actions.append(reveal);
   }
-  row.append(title, meta);
+  if (item.folder) {
+    const copy = button("text-action", "复制文件夹路径", () =>
+      historyAction(() => navigator.clipboard.writeText(item.folder), "文件夹路径已复制", `请手动复制 ${item.folder}`));
+    copy.title = item.folder;
+    copy.dataset.control = "copy";
+    copy.dataset.testid = "copy-history-folder";
+    actions.append(copy);
+  }
+  if (actions.childElementCount) row.append(actions);
   return row;
 }
 
@@ -473,10 +492,11 @@ function renderHistory() {
   const items = historyData?.items || [];
   elements.historyCount.hidden = !items.length;
   elements.historyCount.textContent = items.length ? `${historyData.total} 条记录` : "";
-  const message = historyError || (!items.length && (historyReading ? "正在读取下载历史…" : "暂无下载记录")) || "";
+  const message = historyNotice?.text || historyError
+    || (!items.length && (historyReading ? "正在读取下载历史…" : "暂无下载记录")) || "";
   elements.historyMessage.hidden = !message;
   elements.historyMessage.textContent = message;
-  elements.historyMessage.dataset.tone = historyError ? "error" : "";
+  elements.historyMessage.dataset.tone = historyNotice?.tone || (historyError ? "error" : "");
   elements.historyRefresh.disabled = historyReading;
   elements.historyRefresh.setAttribute("aria-busy", String(historyReading));
   elements.historyMore.hidden = !(historyData && items.length < historyData.total);
@@ -512,6 +532,7 @@ async function refreshHistory() {
 }
 
 function refreshHistoryView() {
+  historyNotice = undefined;
   clearTimeout(historyFollowup);
   void refreshHistory();
   // Chromium updates file existence after returning the initial search result.
@@ -635,6 +656,8 @@ elements.network.addEventListener("click", toggleNetwork);
 elements.scanTab.addEventListener("click", () => showHistory(false));
 elements.historyTab.addEventListener("click", () => showHistory(true));
 elements.historyRefresh.addEventListener("click", refreshHistoryView);
+elements.historyFolder.addEventListener("click", () =>
+  historyAction(() => chrome.downloads.showDefaultFolder(), undefined, "暂时无法打开默认下载文件夹。"));
 elements.historyMore.addEventListener("click", () => {
   historyLimit += historyPageSize;
   void refreshHistory();
