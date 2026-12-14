@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>片流</title>
+    <link rel="stylesheet" href="panel.css">
+    <script type="module" src="panel.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <h1 class="brand"><span class="brand-icon" aria-hidden="true"></span>片流</h1>
+      <button class="scan-button" type="button" id="scan-button" data-testid="scan" disabled>
+        <span class="refresh-icon" aria-hidden="true"></span>
+        <span id="scan-label">重新扫描</span>
+      </button>
+    </header>
+
+    <main class="main">
+      <section class="page-context" aria-labelledby="page-label">
+        <div class="page-icon" aria-hidden="true"><i></i></div>
+        <div class="page-copy">
+          <h2 id="page-label">当前网页</h2>
+          <p class="page-title" id="page-title" data-testid="page-title">正在读取网页</p>
+          <p class="page-host" id="page-host" hidden></p>
+        </div>
+      </section>
+
+      <section class="media" aria-labelledby="media-heading">
+        <div class="section-heading">
+          <h2 id="media-heading">检测结果</h2>
+          <span class="section-count" id="media-count" role="status" hidden></span>
+        </div>
+        <div class="feedback" id="feedback" role="status" aria-live="polite" hidden></div>
+        <div class="empty" id="empty" data-testid="empty">
+          <div class="viewfinder" aria-hidden="true"><i></i></div>
+          <h3 id="empty-title">正在检测视频</h3>
+          <p id="empty-detail">正在查看当前网页。</p>
+        </div>
+        <ul class="candidate-list" id="candidate-list" aria-label="检测到的视频" hidden></ul>
+      </section>
+
+      <section class="jobs" id="jobs" aria-labelledby="jobs-heading" hidden>
+        <div class="section-heading">
+          <h2 id="jobs-heading">下载记录</h2>
+          <span class="section-count" id="job-count"></span>
+        </div>
+        <ul class="job-list" id="job-list"></ul>
+      </section>
+    </main>
+
+    <footer class="network">
+      <div class="network-copy">
+        <span class="network-title" id="network-label">增强检测</span>
+        <p class="network-detail" id="network-detail">识别从第三方站点加载的视频</p>
+      </div>
+      <button class="network-toggle" id="network-toggle" data-testid="network-toggle" type="button"
+        role="switch" aria-checked="false" aria-labelledby="network-label"
+        aria-describedby="network-detail" disabled>
+        <span aria-hidden="true"></span>
+      </button>
+    </footer>
+  </body>
+</html>
