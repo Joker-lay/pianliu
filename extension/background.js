@@ -1,7 +1,10 @@
 import { classifyMedia, makeCandidate, mediaFromResponse, networkOrigins, outputFilename, parseHttpUrl } from "./media.js";
 import { scanPageMedia } from "./scan.js";
 import { changeStorage, storageValue } from "./store.js";
-import { cancelDownload, changeStreamJob, listJobs, onDownloadChanged, showDownload, startDownload } from "./jobs.js";
+import {
+  cancelDownload, changeStreamJob, listDownloadHistory, listJobs, onDownloadChanged, showDownload,
+  showHistoryDownload, startDownload,
+} from "./jobs.js";
 import { isXPage, xPosterId, xVideoOrigin } from "./x-media.js";
 import { embeddedXMedia, publicXMedia, xStatus } from "./x-post.js";
 import { bilibiliCandidates } from "./bilibili.js";
@@ -232,6 +235,13 @@ async function handle(message, sender) {
   if (message.type.startsWith("STREAM_")) {
     if (sender.url !== chrome.runtime.getURL("offscreen.html")) return { ok: false };
     return changeStreamJob(message);
+  }
+  if (message.type === "GET_DOWNLOAD_HISTORY") {
+    return { ok: true, history: await listDownloadHistory(message.limit) };
+  }
+  if (message.type === "SHOW_HISTORY_DOWNLOAD") {
+    await showHistoryDownload(message.id);
+    return { ok: true };
   }
   const { tabId } = message;
   if (!Number.isInteger(tabId) || tabId < 0) return { ok: false, error: "找不到当前网页。" };

@@ -16,6 +16,16 @@ const elements = {
   jobList: document.querySelector("#job-list"),
   network: document.querySelector("#network-toggle"),
   networkDetail: document.querySelector("#network-detail"),
+  networkFooter: document.querySelector("#network-footer"),
+  scanTab: document.querySelector("#scan-tab"),
+  scanView: document.querySelector("#scan-view"),
+  historyTab: document.querySelector("#history-tab"),
+  historyView: document.querySelector("#history-view"),
+  historyRefresh: document.querySelector("#history-refresh"),
+  historyCount: document.querySelector("#history-count"),
+  historyMessage: document.querySelector("#history-message"),
+  historyList: document.querySelector("#history-list"),
+  historyMore: document.querySelector("#history-more"),
 };
 
 const jobLabels = {
@@ -31,6 +41,10 @@ const activeStates = new Set(["preparing", "downloading", "saving"]);
 const pendingStarts = new Map();
 const pendingCancels = new Map();
 const selectedQualities = new Map();
+const historyPageSize = 30;
+const historyDates = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
 
 let target;
 let state;
@@ -47,6 +61,14 @@ let notice;
 let noticeTimer;
 let candidateSignature;
 let jobSignature;
+let historyOpen = false;
+let historyReading = false;
+let historyQueued = false;
+let historyLimit = historyPageSize;
+let historyFollowup;
+let historyData;
+let renderedHistory;
+let historyError;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -413,6 +435,103 @@ function renderJobs(jobs) {
   }
 }
 
+function historyRow(item) {
+  const row = element("li", "job");
+  const missing = item.state === "complete" && !item.exists;
+  row.dataset.testid = "history-item";
+  row.dataset.key = item.id;
+  row.dataset.state = missing ? "missing" : item.state;
+  const title = element("p", "job-title", item.filename);
+  title.title = item.filename;
+
+  const date = new Date(item.date);
+  const status = [
+    missing ? "文件已移动、改名或删除" : jobLabels[item.state],
+    Number.isFinite(date.getTime()) ? historyDates.format(date) : "",
+    item.bytes > 0 ? fileSize(item.bytes) : "",
+  ].filter(Boolean);
+  const meta = element("div", "job-meta");
+  meta.append(element("span", "job-status", status.join(" · ")));
+  if (item.state === "complete" && !missing) {
+    const reveal = button("text-action", "在文件夹中显示", async () => {
+      try {
+        await callBackground("SHOW_HISTORY_DOWNLOAD", undefined, { id: item.id });
+      } catch (error) {
+        historyError = error.message;
+        renderHistory();
+      }
+    });
+    reveal.dataset.control = "show";
+    reveal.dataset.testid = "show-history-download";
+    meta.append(reveal);
+  }
+  row.append(title, meta);
+  return row;
+}
+
+function renderHistory() {
+  const items = historyData?.items || [];
+  elements.historyCount.hidden = !items.length;
+  elements.historyCount.textContent = items.length ? `${historyData.total} 条记录` : "";
+  const message = historyError || (!items.length && (historyReading ? "正在读取下载历史…" : "暂无下载记录")) || "";
+  elements.historyMessage.hidden = !message;
+  elements.historyMessage.textContent = message;
+  elements.historyMessage.dataset.tone = historyError ? "error" : "";
+  elements.historyRefresh.disabled = historyReading;
+  elements.historyRefresh.setAttribute("aria-busy", String(historyReading));
+  elements.historyMore.hidden = !(historyData && items.length < historyData.total);
+  elements.historyMore.disabled = historyReading;
+  if (renderedHistory !== historyData) {
+    renderedHistory = historyData;
+    replaceRows(elements.historyList, items.map(historyRow));
+  }
+}
+
+async function refreshHistory() {
+  if (!historyOpen) return;
+  if (historyReading) {
+    historyQueued = true;
+    return;
+  }
+  historyReading = true;
+  historyError = undefined;
+  renderHistory();
+  try {
+    const reply = await callBackground("GET_DOWNLOAD_HISTORY", undefined, { limit: historyLimit });
+    historyData = reply.history;
+  } catch (error) {
+    historyError = error.message;
+  } finally {
+    historyReading = false;
+    renderHistory();
+    if (historyQueued) {
+      historyQueued = false;
+      void refreshHistory();
+    }
+  }
+}
+
+function refreshHistoryView() {
+  clearTimeout(historyFollowup);
+  void refreshHistory();
+  // Chromium updates file existence after returning the initial search result.
+  historyFollowup = setTimeout(refreshHistory, 3000);
+}
+
+function showHistory(open) {
+  if (historyOpen === open) return;
+  historyOpen = open;
+  elements.scanTab.setAttribute("aria-pressed", String(!open));
+  elements.historyTab.setAttribute("aria-pressed", String(open));
+  elements.scanView.hidden = open;
+  elements.scan.hidden = open;
+  elements.networkFooter.hidden = open;
+  elements.historyView.hidden = !open;
+  elements.historyRefresh.hidden = !open;
+  if (open) refreshHistoryView();
+  else clearTimeout(historyFollowup);
+}
+
 function render() {
   renderPage();
   elements.feedback.hidden = !notice;
@@ -513,6 +632,16 @@ elements.scan.addEventListener("click", () => {
   void scanTarget();
 });
 elements.network.addEventListener("click", toggleNetwork);
+elements.scanTab.addEventListener("click", () => showHistory(false));
+elements.historyTab.addEventListener("click", () => showHistory(true));
+elements.historyRefresh.addEventListener("click", refreshHistoryView);
+elements.historyMore.addEventListener("click", () => {
+  historyLimit += historyPageSize;
+  void refreshHistory();
+});
+chrome.downloads.onCreated.addListener(refreshHistory);
+chrome.downloads.onChanged.addListener(refreshHistory);
+chrome.downloads.onErased.addListener(refreshHistory);
 chrome.tabs.onActivated.addListener(({ windowId }) => {
   if (!target || target.windowId === undefined || windowId === target.windowId) void updateTarget(true);
 });

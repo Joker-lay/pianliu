@@ -264,6 +264,58 @@ def direct_suite(context, cdp, panel, page, downloads, fixtures, page_origin, ar
     if screenshot:
         panel.screenshot(path=str(screenshot))
 
+    # An ordinary browser download should never appear in Pianliu's history.
+    ordinary = context.new_page()
+    ordinary.goto(page_origin + "/stream-other")
+    ordinary.evaluate("""() => {
+        const link = document.createElement('a');
+        link.href = '/direct.mp4';
+        link.download = 'ordinary-browser-download.mp4';
+        document.body.append(link);
+        link.click();
+    }""")
+    poll(panel, """async () => (await chrome.downloads.search({state: 'complete'}))
+        .find(item => item.filename.endsWith('ordinary-browser-download.mp4')) || false""", None, timeout=15)
+    ordinary.close()
+    page.bring_to_front()
+    panel.get_by_test_id("history-tab").click()
+    history = panel.get_by_test_id("history-item")
+    expect(history).to_have_count(2)
+    expect(history.first).to_contain_text("second.webm")
+    expect(history.last).to_contain_text("direct.mp4")
+    expect(panel.get_by_test_id("history-view")).not_to_contain_text("ordinary-browser-download.mp4")
+    print("PASS history combines Pianliu downloads from separate tabs and excludes browser downloads", flush=True)
+
+
+def verify_history_after_restart(playwright, profile, extension, downloads, browser_executable):
+    saved = downloads / "direct.mp4"
+    saved.rename(downloads / "renamed-direct.mp4")
+    context = launch_context(playwright, profile, extension, False, browser_executable)
+    try:
+        _, eid = extension_id(context)
+        panel = context.new_page()
+        panel.set_viewport_size({"width": 270, "height": 680})
+        panel.goto(f"chrome-extension://{eid}/panel/index.html")
+        panel.get_by_test_id("history-tab").click()
+        records = panel.get_by_test_id("history-item")
+        expect(records).to_have_count(2)
+        missing = records.filter(has_text="direct.mp4")
+        expect(missing).to_have_attribute("data-state", "missing", timeout=15000)
+        expect(missing).to_contain_text("文件已移动、改名或删除")
+        expect(missing.get_by_test_id("show-history-download")).to_have_count(0)
+        expect(records.filter(has_text="second.webm").get_by_test_id("show-history-download")).to_be_visible()
+        assert panel.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+        reply = panel.evaluate("""async () => {
+            const ordinary = (await chrome.downloads.search({})).find(item => item.filename.endsWith('ordinary-browser-download.mp4'));
+            return chrome.runtime.sendMessage({target: 'background', type: 'SHOW_HISTORY_DOWNLOAD', id: ordinary.id});
+        }""")
+        assert reply["ok"] is False, reply
+        panel.get_by_test_id("scan-tab").click()
+        expect(panel.get_by_test_id("history-view")).not_to_be_visible()
+    finally:
+        context.close()
+    print("PASS history survives browser restart and identifies a renamed file", flush=True)
+
 
 def network_suite(context, panel, page, downloads, page_origin, media_origin, artifacts, requests, ffmpeg,
                   release_segment):
@@ -455,6 +507,7 @@ def main():
                 initial_url=media_origin + "/direct",
                 browser_executable=args.browser_executable,
             )
+            verify_history_after_restart(p, workdir / "profile-direct", extension, workdir / "downloads-direct", args.browser_executable)
             x_discovery_suite(p, workdir / "profile-x", extension, args.browser_executable)
             fixture_ext = workdir / "extension-network"
             install_network_for_headless(extension, fixture_ext)

@@ -15,9 +15,18 @@
         <span class="refresh-icon" aria-hidden="true"></span>
         <span id="scan-label">重新扫描</span>
       </button>
+      <button class="scan-button" type="button" id="history-refresh" data-testid="history-refresh" hidden>
+        <span class="refresh-icon" aria-hidden="true"></span>
+        <span>刷新列表</span>
+      </button>
     </header>
 
-    <main class="main">
+    <nav class="view-switch" aria-label="侧栏视图">
+      <button type="button" id="scan-tab" aria-controls="scan-view" aria-pressed="true" data-testid="scan-tab">识别视频</button>
+      <button type="button" id="history-tab" aria-controls="history-view" aria-pressed="false" data-testid="history-tab">下载历史</button>
+    </nav>
+
+    <main class="main" id="scan-view">
       <section class="page-context" aria-labelledby="page-label">
         <div class="page-icon" aria-hidden="true"><i></i></div>
         <div class="page-copy">
@@ -43,14 +52,21 @@
 
       <section class="jobs" id="jobs" aria-labelledby="jobs-heading" hidden>
         <div class="section-heading">
-          <h2 id="jobs-heading">下载记录</h2>
+          <h2 id="jobs-heading">当前下载</h2>
           <span class="section-count" id="job-count"></span>
         </div>
         <ul class="job-list" id="job-list"></ul>
       </section>
     </main>
 
-    <footer class="network">
+    <main class="main" id="history-view" data-testid="history-view" aria-label="下载历史" hidden>
+      <p class="history-count" id="history-count" hidden></p>
+      <p class="history-message" id="history-message" role="status" hidden></p>
+      <ul class="job-list" id="history-list" aria-label="片流下载记录"></ul>
+      <button class="text-action history-more" type="button" id="history-more" hidden>显示更多</button>
+    </main>
+
+    <footer class="network" id="network-footer">
       <div class="network-copy">
         <span class="network-title" id="network-label">增强检测</span>
         <p class="network-detail" id="network-detail">识别从第三方站点加载的视频</p>

@@ -66,11 +66,15 @@ function downloadError(code) {
   return descriptions[code] || "浏览器中断了下载，请查看浏览器下载记录。";
 }
 
+function downloadState(item) {
+  if (item.state === "complete") return "complete";
+  if (item.state === "interrupted") return item.error === "USER_CANCELED" ? "canceled" : "error";
+  return "downloading";
+}
+
 async function syncBrowserDownload(job, item) {
   if (!item) return job;
-  const state = item.state === "complete" ? "complete"
-    : item.state === "interrupted" ? (item.error === "USER_CANCELED" ? "canceled" : "error")
-    : "downloading";
+  const state = downloadState(item);
   const totalBytes = item.totalBytes > 0 ? item.totalBytes : job.totalBytes;
   const receivedBytes = state === "complete" ? (totalBytes || item.bytesReceived) : item.bytesReceived;
   const patch = {
@@ -227,4 +231,34 @@ export async function showDownload(tabId, jobId) {
     throw new Error("下载文件还未就绪。");
   }
   await chrome.downloads.show(job.downloadId);
+}
+
+function isPianliuDownload(item) {
+  return item && (item.byExtensionId === chrome.runtime.id
+    || item.byExtensionName === chrome.runtime.getManifest().name);
+}
+
+export async function listDownloadHistory(limit) {
+  const count = Number.isSafeInteger(limit) && limit > 0 ? limit : 30;
+  // The browser persists these records, including downloads made before this feature was added.
+  const history = (await chrome.downloads.search({ limit: 0, orderBy: ["-startTime"] })).filter(isPianliuDownload);
+  return {
+    total: history.length,
+    items: history.slice(0, count).map(item => ({
+      id: item.id,
+      filename: item.filename.split(/[/\\]/).at(-1) || "网页视频",
+      date: item.startTime,
+      bytes: item.fileSize > 0 ? item.fileSize : item.bytesReceived,
+      state: downloadState(item),
+      exists: item.exists,
+    })),
+  };
+}
+
+export async function showHistoryDownload(id) {
+  if (!Number.isInteger(id) || id < 0) throw new Error("找不到这条下载记录。");
+  const [item] = await chrome.downloads.search({ id });
+  if (!isPianliuDownload(item) || item.state !== "complete") throw new Error("找不到已完成的下载文件。");
+  if (!item.exists) throw new Error("文件可能已被移动、改名或删除。");
+  await chrome.downloads.show(item.id);
 }
